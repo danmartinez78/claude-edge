@@ -820,6 +820,14 @@ async function handle(req, res) {
       if (!['allow', 'always', 'deny', 'defer'].includes(b.choice)) return json(res, 400, { error: 'bad choice' });
       return json(res, decide(b.id, b.choice) ? 200 : 410, {});
     }
+    // The server runs in a background session that a normal shell can't stop, so it exits on request
+    // and run-edge.ps1 starts it again (start-edge.ps1 -Restart).
+    if (req.method === 'POST' && url.pathname === '/api/restart') {
+      if (!DEMO) saveState();
+      json(res, 200, {});
+      console.log('restart requested');
+      return setTimeout(() => process.exit(0), 200);
+    }
     if (req.method === 'GET' && url.pathname === '/api/transcript') {
       const s = sessions.get(url.searchParams.get('id') || '');
       const items = !s ? [] : s.demoTranscript || (s.machine ? [] : transcriptTail(s));
@@ -837,7 +845,13 @@ LISTEN.forEach((addr, i) => {
   server.timeout = 0;
   server.requestTimeout = 0;
   server.on('error', (e) => {
-    if (i > 0) return console.error(`Can't listen on ${addr}:${PORT} (${e.code}); remote machines won't reach this dashboard.`);
+    if (i > 0) {
+      // At login the LAN address may not be up yet: keep trying so remote machines can report once it is.
+      // Logged once; a lasting failure usually means this PC's address changed (see "listen" in the config).
+      if (!server.retrying) console.error(`Can't listen on ${addr}:${PORT} (${e.code}); remote machines can't reach this dashboard. Retrying every 30 s.`);
+      server.retrying = true;
+      return setTimeout(() => server.listen(PORT, addr), 30e3);
+    }
     console.error(e.code === 'EADDRINUSE' ? `Port ${PORT} is already in use (dashboard already running?)` : e.message);
     process.exit(1);
   });

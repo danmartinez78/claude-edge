@@ -49,10 +49,12 @@ Claude Code ──HTTP hooks──▶ server.js (127.0.0.1) ──SSE──▶ d
 git clone https://github.com/danmartinez78/claude-edge
 cd claude-edge
 node install-hooks.js        # adds the hooks (backs up settings.json first)
-.\start-edge.ps1 -Startup    # starts the server, opens the dashboard on the Edge, runs at login
+.\start-edge.ps1 -Startup    # starts the server and opens the dashboard on the Edge; the server also starts at boot
 ```
 
 `start-edge.ps1` finds the 2560×720 display and opens a frameless full-screen window there. Without one, it opens a regular window.
+
+`-Startup` registers a **Claude Edge** background task and asks for admin rights once to do it. The task runs `run-edge.ps1` at boot with no window, which keeps the server running and starts it again if it ever exits; every 5 minutes Windows also checks that the task itself is still running. Server output is appended, with timestamps, to `~/.claude-edge/server.log`. The task only runs the server; run `start-edge.ps1` again to open the window. To restart the server, for example after an update, run `.\start-edge.ps1 -Restart -NoBrowser`.
 
 On macOS or Linux:
 
@@ -81,7 +83,7 @@ Claude Code sessions on other computers on your network (Linux boxes, robots, GP
 node add-machine.js thor dev@192.168.1.50   # <label> <ssh target>; needs python3 on the remote
 ```
 
-This picks this PC's LAN address and adds it to the server's listen list, creates a token for that machine, installs the hooks there over SSH, and checks the machine can reach the dashboard. It also installs a small reporter (`edge_report.py`, next to that machine's `settings.json`) that sends each session's title, model, context and plan from its transcript, and forwards its status line. Use `--print` instead of an SSH target to get a command you can paste on the machine yourself. Restart the server afterwards so it listens on the LAN. On Windows, allow the port through the firewall once, from an admin PowerShell:
+This picks this PC's LAN address and adds it to the server's listen list, creates a token for that machine, installs the hooks there over SSH, and checks the machine can reach the dashboard. It also installs a small reporter (`edge_report.py`, next to that machine's `settings.json`) that sends each session's title, model, context and plan from its transcript, and forwards its status line. Use `--print` instead of an SSH target to get a command you can paste on the machine yourself. Restart the server afterwards so it listens on the LAN. Give this PC a fixed address (a DHCP reservation on your router): the remote machines are set up with the address it had at the time, and stop reporting if it changes. On Windows, allow the port through the firewall once, from an admin PowerShell:
 
 ```powershell
 New-NetFirewallRule -DisplayName "Claude Edge dashboard" -Direction Inbound -Protocol TCP -LocalPort 47821 -RemoteAddress LocalSubnet -Profile Private -Action Allow
@@ -117,7 +119,7 @@ npm run demo                 # made-up sessions and approvals on port 47822
 node install-hooks.js --uninstall    # also restores your previous status line
 ```
 
-On Windows, also delete `Claude Edge.lnk` from your Startup folder (`shell:startup`).
+On Windows, also remove the background task from an admin PowerShell: `Unregister-ScheduledTask -TaskName 'Claude Edge'`. Older versions used a `Claude Edge.lnk` in your Startup folder (`shell:startup`) instead; delete it if it's there.
 
 ## Security
 
